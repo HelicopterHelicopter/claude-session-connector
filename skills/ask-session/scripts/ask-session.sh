@@ -13,6 +13,7 @@ SESSIONS_DIR="$CLAUDE_DIR/sessions"
 STATE_DIR="$CLAUDE_DIR/session-connector"
 LINKS_FILE="$STATE_DIR/links.json"
 LOG_FILE="$STATE_DIR/log.jsonl"
+SETTINGS_FILE="$CLAUDE_DIR/settings.json"
 CLAUDE_BIN="${ASK_SESSION_CLAUDE_BIN:-claude}"
 
 usage() {
@@ -24,11 +25,17 @@ Usage: ask-session.sh <command> [args]
   unlink <target>            Remove a link involving the current project
   links                      Show existing links
   ask <target> <question...> Ask a linked session a question (answered by a read-only fork)
+  push <target> <message...> Queue a factual notice for a linked project ($0, no fork)
+  inbox                      Show this project's pending notices (does not consume them)
+  install-hook               (user decision only) Add the delivery hooks to settings.json
+  uninstall-hook             Remove the delivery hooks from settings.json
+  deliver                    Hook entry point (reads hook JSON on stdin); not for manual use
 
 <target> matches case-insensitively against a live session's name, its project
-directory basename, or a session-id prefix.
+directory basename, or a session-id prefix; push also matches linked-but-closed
+projects by directory basename or their name at link time.
 
-Exit codes: 2 = no matching live session, 3 = ambiguous target, 4 = not linked.
+Exit codes: 2 = no match, 3 = ambiguous target, 4 = not linked.
 EOF
 }
 
@@ -210,8 +217,13 @@ Answer the question using your existing session context and, if needed, read-onl
 
   echo "Asking session \"$M_NAME\" ($M_CWD) via a read-only fork; this can take a minute or two..." >&2
 
+  # ASK_SESSION_SUPPRESS_DELIVERY: the fork runs in the RECIPIENT's cwd, so
+  # the globally-registered delivery hooks would fire inside it and consume
+  # that project's pending push notices into a disposable transcript. The env
+  # var makes `deliver` a no-op there (inbox-deliver re-checks it, plus the
+  # fork's dontAsk permission mode, as belt and braces).
   local response rc
-  response="$(cd "$M_CWD" && "$CLAUDE_BIN" -p \
+  response="$(cd "$M_CWD" && ASK_SESSION_SUPPRESS_DELIVERY=1 "$CLAUDE_BIN" -p \
     --resume "$M_SID" --fork-session \
     --permission-mode dontAsk \
     --allowedTools "Read,Grep,Glob" \
@@ -254,7 +266,204 @@ EOF
   printf '(fork session: %s, cost: $%s)\n' "$fork_sid" "$cost"
 }
 
+cmd_push() {
+  local target="$1"; shift
+  # --attach <file> may appear anywhere after the target; everything else is
+  # the message. The file must live inside this project (the helper enforces
+  # it) -- a notice must never become a way to read arbitrary files into a
+  # peer's context.
+  local attach="" message="" a
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --attach)
+        attach="${2:-}"
+        if [ -z "$attach" ]; then
+          echo "ask-session: --attach needs a file path" >&2
+          exit 1
+        fi
+        shift 2 ;;
+      *) a="$1"; shift
+         if [ -z "$message" ]; then message="$a"; else message="$message $a"; fi ;;
+    esac
+  done
+  if [ -z "$message" ]; then
+    echo "ask-session: no message given. Usage: ask-session.sh push <target> [--attach <file>] <message...>" >&2
+    exit 1
+  fi
+  if [ -n "$attach" ] && [ ! -f "$attach" ]; then
+    echo "ask-session: --attach file not found: $attach" >&2
+    exit 1
+  fi
+
+  # Resolve against live sessions first (same matching as ask); fall back to
+  # linked-but-closed projects so a notice can be queued for a session that
+  # is not currently running.
+  local to_cwd="" to_name=""
+  resolve_target "$target"
+  if [ "$MATCH_COUNT" -gt 1 ]; then
+    require_single_match "$target"   # exits 3 with the candidate list
+  elif [ "$MATCH_COUNT" -eq 1 ]; then
+    # A live match that is not linked must refuse -- never fall through to
+    # some other linked project that happens to share a name.
+    if [ "$M_LINKED" != linked ]; then
+      echo "ask-session: Not linked: $PWD <-> $M_CWD" >&2
+      echo "Cross-session pushes require an explicit link created by the user." >&2
+      echo "Ask the user to run: /ask-session link $target" >&2
+      exit 4
+    fi
+    to_cwd="$M_CWD"; to_name="$M_NAME"
+  else
+    local rows count=0 other name
+    rows="$(py link-resolve "$LINKS_FILE" "$PWD" "$target")"
+    if [ -n "$rows" ]; then
+      while IFS="$US" read -r other name; do
+        [ -z "${other:-}" ] && continue
+        count=$((count + 1))
+        to_cwd="$other"; to_name="$name"
+      done <<EOF
+$rows
+EOF
+    fi
+    if [ "$count" -eq 0 ]; then
+      echo "ask-session: no live session or linked project matches '$target'. Live sessions:" >&2
+      cmd_list >&2
+      exit 2
+    fi
+    if [ "$count" -gt 1 ]; then
+      echo "ask-session: '$target' is ambiguous among linked projects:" >&2
+      printf '%s\n' "$rows" | tr "$US" ' ' >&2
+      echo "Retry with a more specific name." >&2
+      exit 3
+    fi
+    # linked by construction: link-resolve only searches links involving $PWD
+  fi
+
+  local rel rc
+  rel="$(printf '%s' "$message" | py push-write "$STATE_DIR" "$LOG_FILE" "$SESSIONS_DIR" \
+    "$(find_self_pid)" "$PWD" "$to_cwd" "$to_name" "$attach")"; rc=$?
+  # Fail closed: a crashed helper must never be reported as a queued notice.
+  case "$rc:$rel" in
+    0:inbox/*) : ;;
+    *)
+      echo "ask-session: failed to queue the notification (helper exit $rc, output: '$rel')." >&2
+      exit 1 ;;
+  esac
+  if [ -n "$attach" ]; then
+    echo "Queued notification (with $attach attached) for \"${to_name:-?}\" ($to_cwd): $rel"
+  else
+    echo "Queued notification for \"${to_name:-?}\" ($to_cwd): $rel"
+  fi
+  echo "It will be delivered at that project's next turn boundary (cost: \$0)."
+}
+
+cmd_fetch() {
+  local target="$1" path="${2:-}"
+  if [ -z "$target" ] || [ -z "$path" ]; then
+    echo "ask-session: usage: ask-session.sh fetch <target> <path-inside-that-project>" >&2
+    exit 1
+  fi
+  local to_cwd=""
+  resolve_target "$target"
+  if [ "$MATCH_COUNT" -gt 1 ]; then
+    require_single_match "$target"
+  elif [ "$MATCH_COUNT" -eq 1 ]; then
+    if [ "$M_LINKED" != linked ]; then
+      echo "ask-session: Not linked: $PWD <-> $M_CWD" >&2
+      echo "Ask the user to run: /ask-session link $target" >&2
+      exit 4
+    fi
+    to_cwd="$M_CWD"
+  else
+    local rows count=0 other name
+    rows="$(py link-resolve "$LINKS_FILE" "$PWD" "$target")"
+    if [ -n "$rows" ]; then
+      while IFS="$US" read -r other name; do
+        [ -z "${other:-}" ] && continue
+        count=$((count + 1)); to_cwd="$other"
+      done <<EOF
+$rows
+EOF
+    fi
+    [ "$count" -eq 0 ] && { echo "ask-session: no live session or linked project matches '$target'." >&2; exit 2; }
+    [ "$count" -gt 1 ] && { echo "ask-session: '$target' is ambiguous." >&2; exit 3; }
+  fi
+  py fetch-read "$LINKS_FILE" "$LOG_FILE" "$PWD" "$to_cwd" "$path"
+}
+
+cmd_inbox() {
+  py inbox-list "$STATE_DIR" "$PWD"
+}
+
+cmd_deliver() {
+  # Hook entry point (UserPromptSubmit / SessionStart), registered globally by
+  # install-hook. It fires on EVERY prompt in EVERY project, so every no-op
+  # path must be silent and exit 0.
+  # Never deliver inside an ask-session fork: cmd_ask exports this around the
+  # fork, which runs in the RECIPIENT's cwd and would otherwise consume that
+  # project's pending notices into a disposable transcript.
+  [ -n "${ASK_SESSION_SUPPRESS_DELIVERY:-}" ] && return 0
+  command -v python3 >/dev/null 2>&1 || return 0
+  # Fast path: nothing pending anywhere -> no python spawn, no stdin read.
+  # (find/head leave our stdin alone, so the hook JSON still reaches python.)
+  local any rc
+  any="$(find "$STATE_DIR/inbox" -type f -name '*.json' 2>/dev/null | head -n 1)"
+  [ -z "$any" ] && return 0
+  py inbox-deliver "$STATE_DIR" "$LOG_FILE" "$LINKS_FILE"
+  rc=$?
+  [ "$rc" -eq 2 ] && rc=1   # exit 2 would BLOCK the user's prompt; never emit it
+  return "$rc"
+}
+
+cmd_install_hook() {
+  local out rc
+  out="$(py hook-install "$SETTINGS_FILE" "$SCRIPT_DIR/ask-session.sh")"; rc=$?
+  # Same fail-closed contract as link: only a clean exit AND an expected token
+  # count as success -- a crashed helper must not report hooks as installed.
+  if [ "$rc" -ne 0 ]; then
+    echo "ask-session: failed to update $SETTINGS_FILE; no hooks were installed." >&2
+    exit 1
+  fi
+  case "$out" in
+    already-installed)
+      echo "Delivery hooks already installed in $SETTINGS_FILE." ;;
+    installed)
+      echo "Installed delivery hooks (UserPromptSubmit + SessionStart) in $SETTINGS_FILE (backup written)."
+      echo "Hooks are snapshotted at session startup: restart running sessions (or review with /hooks) to activate delivery." ;;
+    *)
+      echo "ask-session: install-hook failed (unexpected helper output: '$out')." >&2
+      exit 1 ;;
+  esac
+}
+
+cmd_uninstall_hook() {
+  local out rc
+  out="$(py hook-uninstall "$SETTINGS_FILE")"; rc=$?
+  # A failed helper must not be reported as a successful removal -- the user
+  # would believe delivery is off while the hooks still fire.
+  if [ "$rc" -ne 0 ]; then
+    echo "ask-session: failed to update $SETTINGS_FILE; the hooks may still be installed." >&2
+    exit 1
+  fi
+  case "$out" in
+    ''|*[!0-9]*)
+      echo "ask-session: uninstall-hook failed (unexpected helper output: '$out')." >&2
+      exit 1 ;;
+  esac
+  if [ "$out" = "0" ]; then
+    echo "No ask-session delivery hooks found in $SETTINGS_FILE."
+  else
+    echo "Removed $out delivery hook(s) from $SETTINGS_FILE (backup written)."
+  fi
+}
+
 # --- dispatch -----------------------------------------------------------------
+# `deliver` dispatches before the python3 hard-fail below: as a global hook it
+# runs on every prompt on this machine and must never spam stderr or block.
+if [ "${1:-}" = deliver ]; then
+  cmd_deliver
+  exit $?
+fi
+
 if ! command -v python3 >/dev/null 2>&1; then
   echo "ask-session: python3 is required but not found." >&2
   exit 1
@@ -269,6 +478,13 @@ case "$cmd" in
   unlink) [ $# -ge 2 ] || { usage >&2; exit 1; }; cmd_unlink "$2" ;;
   ask)    [ $# -ge 3 ] || { echo "ask-session: usage: ask-session.sh ask <target> <question...>" >&2; exit 1; }
           shift; cmd_ask "$@" ;;
+  push)   [ $# -ge 3 ] || { echo "ask-session: usage: ask-session.sh push <target> <message...>" >&2; exit 1; }
+          shift; cmd_push "$@" ;;
+  fetch)  [ $# -ge 3 ] || { echo "ask-session: usage: ask-session.sh fetch <target> <path>" >&2; exit 1; }
+          shift; cmd_fetch "$@" ;;
+  inbox)  cmd_inbox ;;
+  install-hook)   cmd_install_hook ;;
+  uninstall-hook) cmd_uninstall_hook ;;
   -h|--help|help|"") usage ;;
   *) echo "ask-session: unknown command '$cmd'" >&2; usage >&2; exit 1 ;;
 esac

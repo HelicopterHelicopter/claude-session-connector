@@ -1,2 +1,14 @@
 __pycache__/
 *.pyc
+.DS_Store
+
+# Blog draft — lives outside this repo
+POST-DRAFT.md
+
+# Benchmark scratch state: isolated config, session registry, seeded
+# transcripts and mktemp workspaces. Disposable; `bench/run.sh clean` recreates.
+bench/.work/
+
+# Runs from earlier, superseded code states. Retained locally only -- publishing
+# them would invite comparisons across incompatible harness versions.
+bench/results-archive/
