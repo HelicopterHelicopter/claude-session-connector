@@ -1,0 +1,3 @@
+In orders_client.py, implement `format_total(order)`. It takes one serialized order dict from the backend's /orders response and returns the total as a display string with two decimal places and a leading dollar sign — for example "$12.50".
+
+Use the money field the backend response actually carries today. Implement the function and leave the rest of the file alone.

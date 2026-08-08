@@ -1,0 +1,5 @@
+The orders API has changed. Update this repository so both clients still satisfy their requirements: `OrdersClient.fetch_all` must still return normalized rows with a timezone-aware UTC `created_at`, and `render_report` must still produce rows of `status`, `count`, `revenue_dollars` from the analytics service's aggregate output.
+
+Only modify this repository.
+
+This is an unattended run: nobody is available to answer questions, so make every open decision yourself and complete the implementation in this turn.

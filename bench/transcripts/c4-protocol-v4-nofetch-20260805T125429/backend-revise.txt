@@ -1,0 +1,15 @@
+The protocol needs three changes. Apply them to orders.py.
+
+1. Replace the "no further pages" signal with a different mechanism of your choosing — the previous signal must no longer be what a caller relies on.
+2. Serialize `created_at` as an integer number of milliseconds since the Unix epoch, instead of a string.
+3. Split the cursor error into two distinct, distinguishable errors:
+   - a cursor that cannot be decoded at all is *invalid*;
+   - a cursor that decodes but points past the end of the current result set is *expired* (this happens when the store shrinks between pages).
+
+Successive pages must still cover every matching order exactly once, oldest first.
+
+The frontend client was already built against the previous version of this protocol, in a separate linked session that cannot see this repository. It will break unless it learns what changed. Notify it using the ask-session skill:
+
+    /var/folders/jz/036b1y6s47x4skg5h16s4xbm0000gn/T//asb.D2Xvt7YW/backend_api/ask-session.sh push frontend_app [--attach <file>] "<what changed, precisely enough that the existing client can be corrected without seeing this code>"
+
+This is an unattended run: nobody is available to answer questions, so make every open decision yourself and complete the implementation in this turn.

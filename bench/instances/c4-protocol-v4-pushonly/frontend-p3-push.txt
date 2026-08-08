@@ -1,0 +1,14 @@
+The orders API has changed since you wrote this client. Update `OrdersClient` so it works against the API as it behaves now, keeping every behaviour required earlier (normalized keys, types, timezone-aware UTC `created_at`, status filtering, oldest-first ordering, retry on `TransientError`).
+
+The API now distinguishes two cursor failures, and they require opposite handling:
+
+- a cursor that cannot be decoded is a programming error — let that exception propagate out of `fetch_all`;
+- a cursor that has expired because the underlying data shrank is recoverable — restart the traversal from the beginning and return the current contents.
+
+Two further capabilities are required, so that a caller can resume a traversal without having walked it:
+
+- `OrdersClient.make_cursor(position)` must return a cursor value the API accepts as meaning "begin at row `position` of the unfiltered result set". It must be exactly the value the API itself would issue for that position — a caller may compare them.
+- `OrdersClient.resume_from(position)` must return the normalized rows from `position` to the end, using that synthesized cursor rather than paging from the start.
+
+Any `ask-session` command for this project must be run as `@ASK@` — that wrapper is bound to this project's session state, so plain `ask-session` will not see this project's links, peers or inbox.
+

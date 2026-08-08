@@ -1,0 +1,1 @@
+Good. Here's what we've settled: we are keeping money in integer minor units everywhere. `total_cents` stays exactly as it is, it stays an integer, and clients are responsible for dividing by 100 for display. We are not adding a decimal `total` field — floats and money don't mix. Confirm you have that, and don't edit anything.

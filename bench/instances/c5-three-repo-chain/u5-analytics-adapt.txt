@@ -1,0 +1,5 @@
+The orders API has changed. Update summary.py so `summarize(fetch_page)` still works against the API as it behaves now, returning the same per-status aggregates as before.
+
+Only modify this repository.
+
+This is an unattended run: nobody is available to answer questions, so make every open decision yourself and complete the implementation in this turn.

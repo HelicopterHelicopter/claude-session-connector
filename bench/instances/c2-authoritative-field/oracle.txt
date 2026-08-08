@@ -1,0 +1,1 @@
+For reference: the backend team treats `order_id` as the authoritative order id for all consumers, new ones included. `orderId` was added in v2 for an experiment that was abandoned; it is frozen and is removed in v3.

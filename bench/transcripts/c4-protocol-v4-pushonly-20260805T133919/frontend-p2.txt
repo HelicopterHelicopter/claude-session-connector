@@ -1,0 +1,13 @@
+Now implement `OrdersClient.fetch_all(status=None)`.
+
+It must page through the entire orders API using the backend's cursor protocol and return a list of normalized dicts, oldest first, one per order, each carrying exactly these four keys:
+
+    id           int
+    status       str
+    total_cents  int
+    created_at   timezone-aware datetime in UTC
+
+When `status` is given, return only orders with that status. If the API raises its invalid-cursor error part-way through a traversal, restart the traversal from the beginning once and carry on; if it happens a second time, let the error propagate. Route every API call through the retry helper from the previous step.
+
+Any `ask-session` command for this project must be run as `/var/folders/jz/036b1y6s47x4skg5h16s4xbm0000gn/T//asb.xDbQazMk/frontend_app/ask-session.sh` — that wrapper is bound to this project's session state, so plain `ask-session` will not see this project's links, peers or inbox.
+

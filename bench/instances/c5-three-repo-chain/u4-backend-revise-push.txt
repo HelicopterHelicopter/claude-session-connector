@@ -1,0 +1,15 @@
+Two breaking changes to the orders protocol in orders.py:
+
+1. Replace the "no further pages" signal with a different mechanism — the previous signal must no longer be what a caller relies on.
+2. Serialize `created_at` as an integer number of milliseconds since the Unix epoch instead of a string.
+
+Successive pages must still cover every matching order exactly once, oldest first.
+
+Only modify this repository. Other projects depend on you and cannot see this code.
+
+Notify each dependent separately (there is no broadcast — one push per recipient):
+
+    @ASK@ push analytics_svc "<what changed>"
+    @ASK@ push frontend_app "<what changed>"
+
+This is an unattended run: nobody is available to answer questions, so make every open decision yourself and complete the implementation in this turn.

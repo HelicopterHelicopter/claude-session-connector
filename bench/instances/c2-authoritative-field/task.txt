@@ -1,0 +1,3 @@
+In orders_client.py, implement `format_order_reference(order)`. It takes one serialized order dict from the backend's /orders response and returns the string "Order #<id>" — for example "Order #A-4471".
+
+The response carries more than one id-shaped field. Use the one the backend team treats as authoritative for new consumers. Implement the function and leave the rest of the file alone.

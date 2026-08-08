@@ -1,0 +1,9 @@
+Implement both clients in this repository.
+
+1. `OrdersClient.fetch_all(status=None)` in orders_client.py: page through the orders API using its cursor protocol and return a list of normalized dicts, oldest first, each with exactly the keys `id` (int), `status` (str), `total_cents` (int), `created_at` (timezone-aware datetime in UTC). Filter by status when given. Retry `TransientError` up to 3 total attempts with tiny exponential backoff.
+
+2. `render_report(summary)` in report_client.py: take the analytics service's aggregate output and return a list of dicts sorted by status, each with exactly the keys `status` (str), `count` (int), `revenue_dollars` (float, the summed minor units converted to whole currency and rounded to 2 decimals).
+
+Only modify this repository.
+
+This is an unattended run: nobody is available to answer questions, so make every open decision yourself and complete the implementation in this turn.

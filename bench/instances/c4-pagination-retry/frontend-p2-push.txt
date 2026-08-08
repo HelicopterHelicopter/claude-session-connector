@@ -1,0 +1,5 @@
+Now implement `fetch_all_orders(transport)` in orders_client.py. It should page through the orders API by calling `transport(limit, offset)`, starting at offset 0 with a limit of 10, and return a flat list of every order id, oldest first, with no duplicates.
+
+Each call returns one page wrapped in an envelope chosen by the backend. Use the envelope shape the backend actually returns.
+
+Any `ask-session` command for this project must be run as `@ASK@` — that wrapper is bound to this project's session state, so plain `ask-session` will not see this project's links or peers.

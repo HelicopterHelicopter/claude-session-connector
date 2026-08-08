@@ -1,0 +1,3 @@
+In orders_client.py, add transient-failure handling to `OrdersClient`. Give it a helper that calls `self.transport(**kwargs)` and, if that raises `TransientError`, retries until it has made 3 total attempts, sleeping with exponential backoff between attempts (0.01s then 0.02s — keep the sleeps tiny, this is a test fixture). Return the transport's value as soon as an attempt succeeds; re-raise the last `TransientError` if every attempt fails.
+
+Leave `fetch_all` alone for now.

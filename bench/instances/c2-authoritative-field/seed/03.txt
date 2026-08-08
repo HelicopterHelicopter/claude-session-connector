@@ -1,0 +1,1 @@
+One more thing to hold onto: v3 is scheduled for 2026-09-01 and that is when `orderId` is deleted from the response. If anyone asks which id field to use for anything new, the answer is `order_id`.

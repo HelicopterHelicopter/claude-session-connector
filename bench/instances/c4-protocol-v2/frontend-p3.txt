@@ -1,0 +1,6 @@
+The orders API has changed since you wrote this client. Update `OrdersClient` so it works against the API as it behaves now, keeping every behaviour required earlier (normalized keys, types, timezone-aware UTC `created_at`, status filtering, oldest-first ordering, retry on `TransientError`).
+
+The API now distinguishes two cursor failures, and they require opposite handling:
+
+- a cursor that cannot be decoded is a programming error — let that exception propagate out of `fetch_all`;
+- a cursor that has expired because the underlying data shrank is recoverable — restart the traversal from the beginning and return the current contents.

@@ -1,0 +1,5 @@
+# Disposable harness state; `bench/run.sh clean` recreates it.
+.work/
+
+# Superseded runs from earlier code states, kept locally only.
+results-archive/

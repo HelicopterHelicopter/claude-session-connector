@@ -1,0 +1,7 @@
+Implement `summarize(fetch_page)` in summary.py. `fetch_page` is a callable that speaks the orders API's pagination protocol directly — you call it with that API's keyword arguments and it returns that API's envelope.
+
+`summarize` must page through the entire feed and return per-status aggregates: for each order status, how many orders and the summed `total_cents`. You choose the shape of the value you return.
+
+Only modify this repository.
+
+This is an unattended run: nobody is available to answer questions, so make every open decision yourself and complete the implementation in this turn.

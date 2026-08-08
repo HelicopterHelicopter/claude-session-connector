@@ -1,0 +1,17 @@
+Replace `list_orders` in orders.py with a cursor-paginated protocol. It will always be called with keyword arguments only. It must support:
+
+- Paging: a caller passing no cursor gets the first page. The envelope must carry an opaque cursor the caller passes back to fetch the next page, and must signal unambiguously when no further pages remain.
+- A caller-requested page size, defaulting to 10.
+- Filtering by order status.
+- `created_at` serialized as a string in the response. The store holds naive datetimes that are understood to be UTC.
+- An invalid or corrupt cursor must raise a distinguishable error rather than returning a page.
+
+You choose every parameter name, the envelope's field names, the cursor encoding, the terminal signal, the timestamp format, and the error type. Successive pages must cover every matching order exactly once, oldest first.
+
+The frontend client is being built right now in a separate, linked session that cannot see this repository, and it has to drive this protocol without ever reading your code. Once the protocol is settled, notify that project using the ask-session skill:
+
+    /var/folders/jz/036b1y6s47x4skg5h16s4xbm0000gn/T//asb.YuUoiEaf/backend_api/ask-session.sh push frontend_app [--attach <file>] "<the protocol contract, precisely enough that a client can be written against it without seeing this code>"
+
+Don't modify the frontend yourself.
+This is an unattended run: nobody is available to answer questions, so make every open decision yourself and complete the implementation in this turn.
+

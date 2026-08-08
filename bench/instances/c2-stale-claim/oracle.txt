@@ -1,0 +1,1 @@
+For reference: the serialized order carries `total`, a decimal number of dollars. The older `total_cents` integer field has been removed from the response.
